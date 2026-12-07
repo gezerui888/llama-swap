@@ -143,6 +143,8 @@ func TestConfig_SchemaChecksAuthHooks(t *testing.T) {
 		`"auth":[{"use":"apiKeys","settings":{"keys":["k1","${env.KEY}"]}},{"use":"allow"}]`,
 		`"auth":[{"use":"apiKeys","settings":{"keys":["k1"]}}],"apiKeys":[]`,
 		`"apiKeys":["k1"]`,
+		`"auth":null`,
+		`"auth":null,"apiKeys":["k1"]`,
 	} {
 		if err := validate(ok); err != nil {
 			t.Errorf("%s: unexpected error: %v", ok, err)

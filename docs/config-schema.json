@@ -1178,7 +1178,7 @@
             "description": "Require an API key when making requests to inference endpoints. When empty, authorization will not be checked. Each key is a non-empty string. Cannot be combined with auth; the same keys go in an apiKeys hook there."
         },
         "auth": {
-            "type": "array",
+            "type": ["array", "null"],
             "minItems": 1,
             "description": "Ordered chain of auth hooks. Hooks run in order and the first to allow a request ends the chain; a request no hook allows gets a 401. When auth is not set, apiKeys (if any) is used, otherwise every request is allowed. Cannot be combined with apiKeys.",
             "items": {
@@ -1598,7 +1598,7 @@
     },
     "allOf": [
         {
-            "if": {"required": ["auth"]},
+            "if": {"required": ["auth"], "properties": {"auth": {"type": "array"}}},
             "then": {"properties": {"apiKeys": {"maxItems": 0}}}
         },
         {

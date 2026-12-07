@@ -381,17 +381,30 @@ func (s *Server) localPeerHandler(w http.ResponseWriter, r *http.Request) {
 // Startup preload calls the local router directly: it is internal and has no
 // auth.Identity.
 func (s *Server) route(w http.ResponseWriter, r *http.Request, modelID string) {
-	if !auth.Has(r, grant.Model(modelID)) {
-		s.logs.ProxyLogs.Infof("forbidden: %s %s: model %s not granted", r.Method, r.URL.Path, modelID)
-		swaputil.SendResponse(w, r, http.StatusForbidden, "forbidden: model not allowed: "+modelID)
+	local := s.local.Handles(modelID)
+	peer := !local && s.peer.Handles(modelID)
+
+	// A peer model can be asked for by its short name; check the grant
+	// against the fully qualified name it routes to, so the answer doesn't
+	// depend on which name the client used.
+	granted := modelID
+	if peer {
+		if peerID, peerModel, ok := s.cfg.ResolvePeerModel(modelID); ok {
+			granted = config.PeerModelFQN(peerID, peerModel)
+		}
+	}
+	if !auth.Has(r, grant.Model(granted)) {
+		s.logs.ProxyLogs.Infof("forbidden: %s %s: model %s not granted", r.Method, r.URL.Path, granted)
+		swaputil.SendResponse(w, r, http.StatusForbidden, "forbidden: model not allowed: "+granted)
 		return
 	}
+
 	switch {
-	case s.local.Handles(modelID):
+	case local:
 		s.logs.ProxyLogs.Debugf("dispatch: using local process for model: %s", modelID)
 		s.serveLocal(w, r)
-	case s.peer.Handles(modelID):
-		s.logs.ProxyLogs.Debugf("dispatch: using peer for model: %s", modelID)
+	case peer:
+		s.logs.ProxyLogs.Debugf("dispatch: using peer for model: %s", granted)
 		s.peer.ServeHTTP(w, r)
 	default:
 		swaputil.SendError(w, r, router.ErrNoRouterFound)

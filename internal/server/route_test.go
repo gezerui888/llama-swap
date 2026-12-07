@@ -62,13 +62,47 @@ func TestServer_RouteChecksModelGrant(t *testing.T) {
 	}
 }
 
+// TestServer_RouteChecksPeerFullName checks a peer model's grant against
+// its fully qualified name, whichever name the request used.
+func TestServer_RouteChecksPeerFullName(t *testing.T) {
+	cfg := config.Config{Peers: config.PeerDictionaryConfig{
+		"gpu": {Proxy: "http://gpu.example", Models: []string{"qwen"}},
+	}}
+	peer := newStubRouter([]string{"qwen", "gpu/qwen"}, "peer")
+	s := newTestServerWithConfig(cfg, newStubRouter(nil, ""), peer)
+
+	cases := []struct {
+		pattern, model string
+		want           int
+	}{
+		{"gpu/*", "qwen", http.StatusOK},
+		{"gpu/*", "gpu/qwen", http.StatusOK},
+		{"*", "qwen", http.StatusForbidden},
+		{"*", "gpu/qwen", http.StatusForbidden},
+		{"qwen", "qwen", http.StatusForbidden},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		id := &auth.Identity{}
+		id.Grants().Set(grant.Model(c.pattern))
+		r = r.WithContext(auth.NewContext(r.Context(), id))
+		w := httptest.NewRecorder()
+		s.route(w, r, c.model)
+		if w.Code != c.want {
+			t.Errorf("grant %q, ask %q: status = %d, want %d", c.pattern, c.model, w.Code, c.want)
+		}
+	}
+}
+
 // TestServer_RoutersOnlyCalledFromRoute keeps the grant.Model check in one
-// place: a handler that called a router's ServeHTTP itself would skip it.
+// place: a handler that called a router's ServeHTTP or serveLocal itself
+// would skip it.
 func TestServer_RoutersOnlyCalledFromRoute(t *testing.T) {
 	allowed := map[string]bool{
 		"local.ServeHTTP in serveLocal":   true, // reached only through route
 		"local.ServeHTTP in startPreload": true, // internal, no auth.Identity
 		"peer.ServeHTTP in route":         true,
+		"serveLocal in route":             true,
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -99,14 +133,22 @@ func TestServer_RoutersOnlyCalledFromRoute(t *testing.T) {
 					return true
 				}
 				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "ServeHTTP" {
+				if !ok {
 					return true
 				}
-				field, ok := sel.X.(*ast.SelectorExpr)
-				if !ok || (field.Sel.Name != "local" && field.Sel.Name != "peer") {
+				var key string
+				switch sel.Sel.Name {
+				case "serveLocal":
+					key = "serveLocal in " + fn.Name.Name
+				case "ServeHTTP":
+					field, ok := sel.X.(*ast.SelectorExpr)
+					if !ok || (field.Sel.Name != "local" && field.Sel.Name != "peer") {
+						return true
+					}
+					key = field.Sel.Name + ".ServeHTTP in " + fn.Name.Name
+				default:
 					return true
 				}
-				key := field.Sel.Name + ".ServeHTTP in " + fn.Name.Name
 				seen[key] = true
 				if !allowed[key] {
 					t.Errorf("%s: %s; send model requests through Server.route", fset.Position(call.Pos()), key)

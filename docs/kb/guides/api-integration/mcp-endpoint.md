@@ -39,8 +39,10 @@ the llama-swap side.
 
 ## Authentication
 
-If your config sets `apiKeys` or `auth`, the MCP endpoint requires one like
-every other llama-swap API. Present it as a bearer token:
+The MCP endpoint goes through the same auth as every other llama-swap API. If
+your config sets `apiKeys`, or an `auth` chain with no `allow` hook, it
+requires a key. An `allow` hook admits requests without one, including
+requests an earlier hook did not allow. Present a key as a bearer token:
 
 ```
 Authorization: Bearer sk-your-key
@@ -64,8 +66,9 @@ The Help item leaves the sidebar, `/help` in the UI goes to the home page, and
 on a config reload. The default is `false`.
 
 Turn it off when nobody uses Help, or when this instance should not offer its
-configuration and source code tools at all. Protecting the endpoint with
-`apiKeys` or `auth` is the alternative when Help should stay.
+configuration and source code tools at all. Requiring a key, with `apiKeys`
+or an `auth` chain that has no `allow` hook, is the alternative when Help
+should stay.
 
 ## The tools
 

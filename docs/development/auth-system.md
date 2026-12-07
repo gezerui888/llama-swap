@@ -193,9 +193,12 @@ runs, not on each `Has`.
 `Model` is checked in one place: `Server.route` (`internal/server/server.go`),
 which every client request for a model goes through just before the local or
 peer router, after aliases, selectors and profiles have settled the model
-ID. A request without it gets a 403. Don't call `s.local.ServeHTTP` or
-`s.peer.ServeHTTP` from a handler: `TestServer_RoutersOnlyCalledFromRoute`
-fails, because that would skip the check. Startup preload is the one
+ID. A peer model asked for by its short name (`qwen`) is checked against its
+fully qualified name (`gpu/qwen`), so the answer doesn't depend on the name
+the client used. A request without the grant gets a 403. Don't call
+`s.serveLocal`, `s.local.ServeHTTP` or `s.peer.ServeHTTP` from a handler:
+that would skip the check, and `TestServer_RoutersOnlyCalledFromRoute`
+fails. Startup preload is the one
 exception; it is internal and has no `Identity`.
 
 ### Adding a grant kind
