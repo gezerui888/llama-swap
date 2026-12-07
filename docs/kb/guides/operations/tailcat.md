@@ -115,8 +115,8 @@ You can also open the **Tailcat** page in the llama-swap UI and copy the token
 shown under **Tailcat connection token**. The page is available only while the
 listener is running.
 
-If llama-swap configures `apiKeys`, Tailcat callers must also send the normal
-header, for example `Authorization: Bearer <key>` or `x-api-key: <key>`.
+If llama-swap configures `apiKeys` or `auth`, Tailcat callers must also send the
+normal header, for example `Authorization: Bearer <key>` or `x-api-key: <key>`.
 Tailcat node authorization and HTTP API-key authentication are independent.
 
 ## Connect a client

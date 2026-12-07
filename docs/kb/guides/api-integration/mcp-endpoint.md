@@ -3,7 +3,7 @@ title: Connecting an MCP client to llama-swap
 summary: Point any MCP client at /api/mcp to search llama-swap's documentation and source code.
 category: guides
 tags: [mcp, tools, agent, api, integration, source, code, help, disable]
-config_keys: [apiKeys, helpagent.disable]
+config_keys: [apiKeys, auth, helpagent.disable]
 updated: 2026-10-23
 ---
 
@@ -39,16 +39,16 @@ the llama-swap side.
 
 ## Authentication
 
-If your config sets `apiKeys`, the MCP endpoint requires one like every other
-llama-swap API. Present it as a bearer token:
+If your config sets `apiKeys` or `auth`, the MCP endpoint requires one like
+every other llama-swap API. Present it as a bearer token:
 
 ```
 Authorization: Bearer sk-your-key
 ```
 
-`x-api-key` and HTTP Basic work too. With no `apiKeys` configured the endpoint
-is open, so treat it the same way you treat the rest of llama-swap — see
-`guides/api-integration/api-keys-and-auth`.
+`x-api-key` and HTTP Basic work too. With neither `apiKeys` nor `auth`
+configured the endpoint is open, so treat it the same way you treat the rest of
+llama-swap — see `guides/api-integration/api-keys-and-auth`.
 
 ## Turning it off
 
@@ -65,7 +65,7 @@ on a config reload. The default is `false`.
 
 Turn it off when nobody uses Help, or when this instance should not offer its
 configuration and source code tools at all. Protecting the endpoint with
-`apiKeys` is the alternative when Help should stay.
+`apiKeys` or `auth` is the alternative when Help should stay.
 
 ## The tools
 
@@ -88,10 +88,11 @@ from, which keeps names unique once llama-swap starts proxying other MCP servers
 | `config__get_config` | the configuration this instance is running right now, as YAML, with credentials redacted; pass a jq `query` to select part of it |
 
 `config__get_config` returns the *effective* config: defaults filled in, `${env.*}`
-and macro references already expanded. `apiKeys`, `peers.<id>.apiKey`, secret-looking
-`cmd`/`env` arguments, and any recognizable credential token are replaced with
-`[REDACTED]` before the result leaves the server. It is what lets an agent give advice
-about the setup actually in front of it.
+and macro references already expanded. `apiKeys`, the keys under `auth`,
+`peers.<id>.apiKey`, secret-looking `cmd`/`env` arguments, and any recognizable
+credential token are replaced with `[REDACTED]` before the result leaves the
+server. It is what lets an agent give advice about the setup actually in front
+of it.
 
 The `query` argument is a [jq](https://jqlang.org/manual/) expression, evaluated by
 [gojq](https://github.com/itchyny/gojq), so a client asks for exactly what it needs

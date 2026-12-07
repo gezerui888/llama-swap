@@ -39,6 +39,8 @@
 - Treat comments like code: their value outweighs their maintenance cost. Avoid comments that describe the code around them.
 - Read `docs/development/upstream-compat.md` before adding or changing support
   for an inference server (detection, capabilities, usage extraction)
+- Read `docs/development/auth-system.md` before changing request auth or
+  adding an auth hook (`internal/auth`, the `auth` config key)
 - Read `docs/development/performance-monitor.md` before adding or changing a
   monitor in `internal/perf/monitor`
 - Read `cmd/AGENTS.md` before adding, changing or documenting a program under `cmd/` (or any

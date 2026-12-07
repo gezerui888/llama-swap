@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/mostlygeek/llama-swap/internal/auth"
+	"github.com/mostlygeek/llama-swap/internal/auth/grant"
 	"github.com/mostlygeek/llama-swap/internal/capcompat"
 	"github.com/mostlygeek/llama-swap/internal/chain"
 	"github.com/mostlygeek/llama-swap/internal/config"
@@ -34,6 +36,11 @@ import (
 // directly and dispatches between them itself.
 type Server struct {
 	cfg config.Config
+
+	// authHooks is the auth chain built from cfg.EffectiveAuth(). New builds
+	// it before anything else so a hook that fails to build leaves no side
+	// effects behind.
+	authHooks []auth.Hook
 
 	logs *logmon.Group
 
@@ -260,8 +267,12 @@ type BuildInfo struct {
 // pause is shared across reloads too, so a reload keeps inference paused; nil
 // starts a fresh, unpaused state.
 func New(cfg config.Config, logs *logmon.Group, perfCtl *perf.Controller, st store.Store, build BuildInfo, hardware *hw.HardwareSnapshot, refs *docagent.Docs, code *sourcecode.Provider, pause *PauseState) (*Server, error) {
+	authHooks, err := auth.NewHooks(cfg.EffectiveAuth())
+	if err != nil {
+		return nil, fmt.Errorf("building auth hooks: %w", err)
+	}
+
 	var local router.LocalRouter
-	var err error
 
 	switch cfg.Routing.Router.Use {
 	case "capacity":
@@ -298,6 +309,7 @@ func New(cfg config.Config, logs *logmon.Group, perfCtl *perf.Controller, st sto
 	shutdownCtx, shutdownFn := context.WithCancel(context.Background())
 	s := &Server{
 		cfg:           cfg,
+		authHooks:     authHooks,
 		logs:          logs,
 		inflight:      newInflightTracker(),
 		metrics:       newMetricsMonitor(logs.ProxyLogs, cfg.MetricsMaxInMemory, cfg.CaptureBuffer, st),
@@ -359,12 +371,27 @@ func (s *Server) localPeerHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.route(w, r, data.ModelID)
+}
+
+// route sends r to the local or peer router that serves modelID, if the
+// request was granted grant.Model for it. Every client request for a model
+// reaches a router through here, so this is the one place that check is
+// made; modelID must be final, with aliases, selectors and profiles applied.
+// Startup preload calls the local router directly: it is internal and has no
+// auth.Identity.
+func (s *Server) route(w http.ResponseWriter, r *http.Request, modelID string) {
+	if !auth.Has(r, grant.Model(modelID)) {
+		s.logs.ProxyLogs.Infof("forbidden: %s %s: model %s not granted", r.Method, r.URL.Path, modelID)
+		swaputil.SendResponse(w, r, http.StatusForbidden, "forbidden: model not allowed: "+modelID)
+		return
+	}
 	switch {
-	case s.local.Handles(data.ModelID):
-		s.logs.ProxyLogs.Debugf("dispatch: using local process for model: %s", data.ModelID)
+	case s.local.Handles(modelID):
+		s.logs.ProxyLogs.Debugf("dispatch: using local process for model: %s", modelID)
 		s.serveLocal(w, r)
-	case s.peer.Handles(data.ModelID):
-		s.logs.ProxyLogs.Debugf("dispatch: using peer for model: %s", data.ModelID)
+	case s.peer.Handles(modelID):
+		s.logs.ProxyLogs.Debugf("dispatch: using peer for model: %s", modelID)
 		s.peer.ServeHTTP(w, r)
 	default:
 		swaputil.SendError(w, r, router.ErrNoRouterFound)
@@ -409,7 +436,7 @@ func stripAudioAPIPrefix(r *http.Request) {
 // global CORS middleware.
 func (s *Server) routes() {
 
-	authMW := CreateAuthMiddleware(s.cfg)
+	authMW := CreateAuthMiddleware(s.authHooks, s.logs.ProxyLogs)
 	modelMWs := []chain.Middleware{authMW, createContentTypeMiddleware(s.cfg.MaxRequestBodyBytes())}
 	// globalConcurrencyLimit guards the top of the inference chain; a limit of
 	// 0 (the default) means no limit, so the handler is left out of the chain

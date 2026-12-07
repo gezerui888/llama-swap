@@ -87,7 +87,7 @@ it and returns the full response, just without CORS headers. The browser then
 refuses to hand that response to the page that asked for it. Enforcement is
 entirely on the browser side, so `allowedOrigins` is not access control: curl,
 scripts and any non-browser client ignore it and get the response. Use
-`apiKeys` for that.
+`apiKeys` or `auth` for that.
 
 For requests that are preflighted (a `POST` with a JSON body, for example) the
 browser stops at the failed `OPTIONS` and never sends the real request, so no
